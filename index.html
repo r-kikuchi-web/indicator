@@ -6,13 +6,54 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="インジケーター">
 <title>ベータ版インジケーター</title>
+<link rel="preconnect" href="https://script.google.com">
+<link rel="preconnect" href="https://script.googleusercontent.com">
 <style>
   html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
   iframe { display: block; border: 0; width: 100%; height: 100vh; height: 100dvh; }
 </style>
 </head>
 <body>
-<iframe src="https://script.google.com/macros/s/AKfycbyiefvnSGKmO6i3Cb6ZeZlYnisLMSPkAIUYq7Ape0L9JPdS0KgGgGmHhmH_zQDHWuFW/exec"
-        title="ベータ版インジケーター" allow="clipboard-write"></iframe>
+<iframe id="app" title="ベータ版インジケーター" allow="clipboard-write"></iframe>
+<script>
+/*
+ * アプリは毎回 ?v=時刻 を付けて読む（ホーム画面のアプリが古い画面を使い回さないように）。
+ * アプリから「新しい版があるので読み直して」（indicator:reload）と来たら、枠の中だけ読み直す。
+ */
+var APP_URL = 'https://script.google.com/macros/s/AKfycbyiefvnSGKmO6i3Cb6ZeZlYnisLMSPkAIUYq7Ape0L9JPdS0KgGgGmHhmH_zQDHWuFW/exec';
+function loadApp() { document.getElementById('app').src = APP_URL + '?v=' + Date.now(); }
+loadApp();
+// ホーム画面のアプリを閉じずに戻ったとき（前の画面を使い回されたとき）も読み直す
+window.addEventListener('pageshow', function (e) { if (e.persisted) loadApp(); });
+</script>
+<script>
+/*
+ * アプリ（枠の中の Google のページ）の代わりに、名前・パスワード・前回の画面をこのページに覚える。
+ * iPhone は枠の中の保存をアプリを閉じると消してしまうが、このページの保存は残るため。
+ * 相手が Google Apps Script のページのときだけ答える。覚えるのは indicator_ で始まる値だけ。
+ * indicator:reload（新しい版が出た）なら枠の中を読み直す。
+ */
+(function () {
+  var isApp = function (o) { return /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(o); };
+  var PREFIX = 'indicator_';
+  window.addEventListener('message', function (e) {
+    if (!isApp(e.origin) || !e.data || typeof e.data !== 'object') return;
+    var d = e.data;
+    try {
+      if (d.type === 'indicator:reload') { loadApp(); return; }
+      if (d.type === 'indicator:get') {
+        var vals = {};
+        for (var i = 0; i < localStorage.length; i++) {
+          var k = localStorage.key(i);
+          if (k.indexOf(PREFIX) === 0) vals[k] = localStorage.getItem(k);
+        }
+        e.source.postMessage({ type: 'indicator:vals', vals: vals }, e.origin);
+      } else if (d.type === 'indicator:set' && String(d.k).indexOf(PREFIX) === 0) {
+        if (d.v == null) localStorage.removeItem(d.k); else localStorage.setItem(d.k, String(d.v));
+      }
+    } catch (err) { /* 保存できないときは何もしない */ }
+  });
+})();
+</script>
 </body>
 </html>
